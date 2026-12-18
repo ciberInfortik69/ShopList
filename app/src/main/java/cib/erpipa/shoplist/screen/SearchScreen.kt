@@ -44,6 +44,25 @@ import com.google.firebase.firestore.firestore
 
 private const val TAG = "SearchScreen"
 
+private data class SearchListEntry(
+    val id: String,
+    val name: String,
+    val code: String = "",
+    val isPublic: Boolean = false,
+    val isFavorite: Boolean = false,
+    val ownerId: String = ""
+)
+
+private data class SearchJoinRequestEntry(
+    val requestId: String,
+    val listId: String,
+    val listName: String,
+    val ownerId: String,
+    val userId: String,
+    val userName: String,
+    val userEmail: String
+)
+
 private fun String.toTitleCase(): String {
     return this.split(" ").joinToString(" ") { word ->
         if (word.isNotBlank()) {
@@ -64,19 +83,19 @@ fun SearchScreen(
     val isPreview = LocalInspectionMode.current
     val canUsePublicFeatures = currentUser != null && !currentUser.isAnonymous
 
-    val userLists = remember { mutableStateListOf<ListEntry>() }
+    val userLists = remember { mutableStateListOf<SearchListEntry>() }
 
     // Buscador
     var searchQuery by remember { mutableStateOf("") }
     var isSearching by remember { mutableStateOf(false) }
-    var searchResult by remember { mutableStateOf<ListEntry?>(null) }
+    var searchResult by remember { mutableStateOf<SearchListEntry?>(null) }
     var searchError by remember { mutableStateOf<String?>(null) }
 
     // Solicitudes de acceso
-    var showJoinRequestDialog by remember { mutableStateOf<ListEntry?>(null) }
+    var showJoinRequestDialog by remember { mutableStateOf<SearchListEntry?>(null) }
     var isRequestingAccess by remember { mutableStateOf(false) }
 
-    val pendingRequests = remember { mutableStateListOf<JoinRequestEntry>() }
+    val pendingRequests = remember { mutableStateListOf<SearchJoinRequestEntry>() }
     var showRequestsDialog by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -97,7 +116,7 @@ fun SearchScreen(
                         userLists.clear()
                         snapshot.documents.forEach { doc ->
                             userLists.add(
-                                ListEntry(
+                                SearchListEntry(
                                     id = doc.id,
                                     name = doc.getString("name") ?: "Lista sin nombre",
                                     code = doc.getString("code") ?: "",
@@ -138,7 +157,7 @@ fun SearchScreen(
                             pendingRequests.removeAll { it.listId == ownedList.id }
                             snapshot.documents.forEach { doc ->
                                 pendingRequests.add(
-                                    JoinRequestEntry(
+                                    SearchJoinRequestEntry(
                                         requestId = doc.id,
                                         listId = ownedList.id,
                                         listName = ownedList.name,
@@ -242,7 +261,7 @@ fun SearchScreen(
                                                         ?: doc.reference.parent.parent?.id
                                                         ?: ""
 
-                                                    searchResult = ListEntry(
+                                                    searchResult = SearchListEntry(
                                                         id = doc.id,
                                                         name = doc.getString("name") ?: "Lista",
                                                         code = doc.getString("code") ?: "",
