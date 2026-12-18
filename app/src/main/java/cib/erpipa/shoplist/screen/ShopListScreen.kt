@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cib.erpipa.shoplist.ui.components.*
 import cib.erpipa.shoplist.ui.theme.ShopListTheme
+import cib.erpipa.shoplist.ui.theme.Win97Card
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.ListenerRegistration
@@ -157,6 +158,9 @@ fun ShopListScreen(
                                 )
                             )
                         }
+                        val distinctLists = lists.distinctBy { it.name.lowercase().trim() }
+                        lists.clear()
+                        lists.addAll(distinctLists)
                         lists.sortBy { it.name.lowercase() }
                     }
                 }
@@ -210,6 +214,9 @@ fun ShopListScreen(
 
                                     lists.removeAll { it.id == listId }
                                     lists.add(entry)
+                                    val distinctLists = lists.distinctBy { it.name.lowercase().trim() }
+                                    lists.clear()
+                                    lists.addAll(distinctLists)
                                     lists.sortBy { it.name.lowercase() }
                                 }
 
@@ -731,12 +738,12 @@ fun ShopListScreen(
             confirmButton = {
                 Win95Button(
                     onClick = {
-                        val user = currentUser
-                        if (user != null && !isPreview) {
+                        if (!isPreview) {
                             val db = Firebase.firestore
+                            val uid = currentUser?.uid ?: "local_user"
                             val batch = db.batch()
                             val membershipRef = db.collection("users")
-                                .document(user.uid)
+                                .document(uid)
                                 .collection("memberships")
                                 .document(targetList.id)
                             batch.delete(membershipRef)

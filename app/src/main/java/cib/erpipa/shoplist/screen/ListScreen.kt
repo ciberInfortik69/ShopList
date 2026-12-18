@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
@@ -29,6 +30,8 @@ import cib.erpipa.shoplist.model.ShoppingUnits
 import cib.erpipa.shoplist.model.detectCategory
 import cib.erpipa.shoplist.ui.components.*
 import cib.erpipa.shoplist.ui.theme.ShopListTheme
+import cib.erpipa.shoplist.ui.theme.Win97Gray
+import cib.erpipa.shoplist.ui.theme.win97Border
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.ListenerRegistration
@@ -227,6 +230,7 @@ fun ListScreen(
 
                 if (snapshot != null && snapshot.exists()) {
                     listName = snapshot.getString("name") ?: "Lista de la compra"
+                    listCode = snapshot.getString("code") ?: ""
                     isPublicList = snapshot.getBoolean("isPublic") ?: false
                     isFavoriteState = snapshot.getBoolean("isFavorite") ?: false
                     listBudget = (snapshot.get("budget") as? Number)?.toDouble() ?: 0.0
@@ -872,6 +876,120 @@ fun ListScreen(
             dismissButton = {
                 Win95Button(onClick = { showProductDialog = false }) {
                     Text("Cancelar", color = Win95Black)
+                }
+            }
+        )
+    }
+
+    if (showRenameDialog) {
+        AlertDialog(
+            onDismissRequest = { showRenameDialog = false },
+            title = { Text("Renombrar lista") },
+            text = {
+                OutlinedTextField(
+                    value = renameInput,
+                    onValueChange = { renameInput = it },
+                    label = { Text("Nuevo nombre") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val trimmed = renameInput.trim()
+                        if (trimmed.isNotBlank() && !isPreview) {
+                            val currentUid = currentUser?.uid ?: "local_user"
+                            val targetOwnerId = if (ownerId.isNotBlank()) ownerId else currentUid
+                            Firebase.firestore
+                                .collection("users")
+                                .document(targetOwnerId)
+                                .collection("lists")
+                                .document(listId)
+                                .update(
+                                    mapOf(
+                                        "name" to trimmed,
+                                        "updatedAt" to System.currentTimeMillis()
+                                    )
+                                )
+                                .addOnFailureListener { error ->
+                                    Log.e(TAG, "Error al renombrar la lista", error)
+                                    errorMessage = "No se pudo renombrar la lista."
+                                }
+                        }
+                        showRenameDialog = false
+                    },
+                    enabled = renameInput.isNotBlank()
+                ) {
+                    Text("Guardar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRenameDialog = false }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+
+    if (showInfoDialog) {
+        AlertDialog(
+            onDismissRequest = { showInfoDialog = false },
+            title = { Text("Información de la lista") },
+            text = {
+                Column {
+                    if (listCode.isNotBlank()) {
+                        Text(text = "Código: $listCode", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+                    Text(
+                        text = "Estado actual:",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .win97Border(isRaised = true)
+                            .clickable(enabled = canEdit) {
+                                if (!isPreview) {
+                                    val currentUid = currentUser?.uid ?: "local_user"
+                                    val targetOwnerId = if (ownerId.isNotBlank()) ownerId else currentUid
+                                    Firebase.firestore
+                                        .collection("users")
+                                        .document(targetOwnerId)
+                                        .collection("lists")
+                                        .document(listId)
+                                        .update("isPublic", !isPublicList)
+                                        .addOnFailureListener { error ->
+                                            Log.e(TAG, "Error al cambiar visibilidad", error)
+                                            errorMessage = "No se pudo cambiar la visibilidad."
+                                        }
+                                }
+                            }
+                            .padding(4.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp)
+                        ) {
+                            Text(
+                                text = if (isPublicList) "Pública (Solo lectura para no miembros)" else "Privada (Requiere autorización)",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = if (canEdit) "Toca para cambiar a ${if (isPublicList) "Privada" else "Pública"}" else "Solo lectura",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showInfoDialog = false }) {
+                    Text("Cerrar")
                 }
             }
         )
