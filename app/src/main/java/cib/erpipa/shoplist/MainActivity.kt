@@ -3,32 +3,29 @@ package cib.erpipa.shoplist
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -40,9 +37,15 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.ClearCredentialException
-import androidx.credentials.exceptions.GetCredentialException
 import androidx.lifecycle.lifecycleScope
+import cib.erpipa.shoplist.screen.FavoritesScreen
+import cib.erpipa.shoplist.screen.ListScreen
+import cib.erpipa.shoplist.screen.ProfileScreen
+import cib.erpipa.shoplist.screen.SearchScreen
+import cib.erpipa.shoplist.screen.ShopListScreen
+import cib.erpipa.shoplist.ui.components.*
 import cib.erpipa.shoplist.ui.theme.ShopListTheme
+import cib.erpipa.shoplist.ui.theme.Win97Window
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
@@ -53,58 +56,42 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.firestore
 import kotlinx.coroutines.launch
 
-// Etiqueta (TAG) utilizada para filtrar los mensajes de depuración en el Logcat de Android Studio
 private const val TAG = "ShopListApp"
 
-// =============================================================================
-// SECCIÓN 1: ACTIVIDAD PRINCIPAL Y AUTENTICACIÓN (MainActivity)
-// =============================================================================
-
 /**
- * MainActivity es el punto de entrada principal de la aplicación en Android.
- * Se encarga de inicializar los servicios de Firebase y Credential Manager,
- * manejar el flujo de inicio/cierre de sesión con Google y lanzar la interfaz gráfica (Compose).
+ * Actividad principal.
+ *
+ * Gestiona Firebase, la autenticación con Google
+ * y la interfaz principal de la aplicación.
  */
 class MainActivity : ComponentActivity() {
 
-    /**
-     * Modelo de datos que representa una lista de compras individual.
-     * @param id Identificador único numérico de la lista.
-     * @param name Nombre o título dado a la lista.
-     * @param products Lista de nombres de productos que contiene la lista.
-     */
-    data class ShoppingList(
-        val id: Int,
-        val name: String,
-        val products: List<String> = emptyList()
-    )
-
-    // Variables privadas para gestionar servicios de Firebase y autenticación de Android
     private lateinit var analytics: FirebaseAnalytics
     private lateinit var auth: FirebaseAuth
     private lateinit var credentialManager: CredentialManager
 
-    /**
-     * Método que se ejecuta al crearse la actividad por primera vez.
-     */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Inicialización de servicios del sistema y Firebase
         credentialManager = CredentialManager.create(baseContext)
         analytics = Firebase.analytics
         auth = Firebase.auth
 
-        // Permite que el contenido se extienda debajo de las barras del sistema (pantalla completa)
         enableEdgeToEdge()
 
-        // Establece la interfaz gráfica definida en Jetpack Compose
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).let { controller ->
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+
         setContent {
             ShopListTheme {
-                // Llama al componente principal de la aplicación pasando la sesión y las callbacks de autenticación
                 ShopListApp(
                     auth = auth,
                     onSignIn = { signInWithGoogle() },
@@ -114,112 +101,266 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /**
-     * Método del ciclo de vida que se ejecuta cuando la app pasa a primer plano.
-     */
     override fun onStart() {
         super.onStart()
-        // Verificar si el usuario ya tiene una sesión activa al abrir la app
-        val currentUser = auth.currentUser
-        updateUI(currentUser)
+
+        val user = auth.currentUser
+        updateUI(user)
     }
 
     /**
-     * Lanza la interfaz nativa de Credential Manager de Android para iniciar sesión con Google
+     * Inicia el proceso de autenticación mediante Google Credential Manager.
      */
     fun signInWithGoogle() {
-        // Configura las opciones para solicitar la cuenta de Google
+
         val googleIdOption = GetGoogleIdOption.Builder()
             .setFilterByAuthorizedAccounts(false)
             .setServerClientId(getString(R.string.default_web_client_id))
             .build()
 
-        // Construye la petición de credenciales
         val request = GetCredentialRequest.Builder()
             .addCredentialOption(googleIdOption)
             .build()
 
-        // Asíncronamente (en una corrutina), solicita la cuenta al usuario
         lifecycleScope.launch {
             try {
                 val result = credentialManager.getCredential(
                     context = this@MainActivity,
                     request = request
                 )
-                // Procesa la credencial obtenida
+
                 handleSignIn(result.credential)
-            } catch (e: GetCredentialException) {
-                Log.e(TAG, "No se pudieron obtener las credenciales: ${e.localizedMessage}")
+
+            } catch (e: Exception) {
+                Log.e(
+                    TAG,
+                    "No se pudieron obtener las credenciales: ${e.localizedMessage}",
+                    e
+                )
             }
         }
     }
 
     /**
-     * Procesa la credencial recibida de Credential Manager y extrae el token de Google
+     * Comprueba y procesa la credencial de Google recibida.
      */
     private fun handleSignIn(credential: Credential) {
-        if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-            val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.data)
-            // Autentica en Firebase usando el token obtenido de Google
+
+        if (
+            credential is CustomCredential &&
+            credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+        ) {
+
+            val googleIdTokenCredential =
+                GoogleIdTokenCredential.createFrom(credential.data)
+
             firebaseAuthWithGoogle(googleIdTokenCredential.idToken)
+
         } else {
-            Log.w(TAG, "¡La credencial no es de tipo Google ID!")
+            Log.w(TAG, "La credencial no es de tipo Google ID.")
         }
     }
 
     /**
-     * Autentifica la cuenta en Firebase Auth usando el ID Token recibido de Google
+     * Inicia sesión en Firebase utilizando el token de Google,
+     * sincronizando las listas locales ("local_user") con la cuenta de Google.
      */
     private fun firebaseAuthWithGoogle(idToken: String) {
+
         val credential = GoogleAuthProvider.getCredential(idToken, null)
         auth.signInWithCredential(credential)
             .addOnCompleteListener(this) { task ->
                 if (task.isSuccessful) {
-                    Log.d(TAG, "signInWithCredential:éxito")
-                    val user = auth.currentUser
-                    updateUI(user)
+                    Log.d(TAG, "Inicio de sesión correcto con Google.")
+                    val newGoogleUser = auth.currentUser
+                    if (newGoogleUser != null) {
+                        syncLocalListsToGoogle(newGoogleUser.uid) {
+                            updateUI(newGoogleUser)
+                        }
+                    } else {
+                        updateUI(null)
+                    }
                 } else {
-                    Log.w(TAG, "signInWithCredential:fallo", task.exception)
+                    Log.w(TAG, "Error al iniciar sesión con Google.", task.exception)
                     updateUI(null)
                 }
             }
     }
 
     /**
-     * Cierra la sesión activa en Firebase y limpia el estado de las credenciales de Google
+     * Sincroniza las listas locales ("local_user") con la cuenta autenticada de Google:
+     * - Sube o actualiza las listas creadas/modificadas en local.
+     * - Elimina de la nube aquellas listas que fueron borradas en local mientras se estaba sin sesión.
      */
-    fun signOut() {
-        auth.signOut()
+    private fun syncLocalListsToGoogle(googleUid: String, onComplete: () -> Unit) {
+        if (googleUid.isBlank()) {
+            onComplete()
+            return
+        }
 
-        lifecycleScope.launch {
-            try {
-                val clearRequest = ClearCredentialStateRequest()
-                credentialManager.clearCredentialState(clearRequest)
-                updateUI(null)
-            } catch (e: ClearCredentialException) {
-                Log.e(TAG, "No se pudieron limpiar las credenciales: ${e.localizedMessage}")
+        val db = Firebase.firestore
+        val localListsRef = db.collection("users").document("local_user").collection("lists")
+        val localMembershipsRef = db.collection("users").document("local_user").collection("memberships")
+        val cloudListsRef = db.collection("users").document(googleUid).collection("lists")
+        val cloudMembershipsRef = db.collection("users").document(googleUid).collection("memberships")
+
+        localListsRef.get().addOnSuccessListener { localSnapshot ->
+            cloudListsRef.get().addOnSuccessListener { cloudSnapshot ->
+                val batch = db.batch()
+
+                val localDocsMap = localSnapshot.documents.associateBy { it.id }
+
+                // 1. Procesar listas locales (nuevas o actualizadas)
+                localSnapshot.documents.forEach { doc ->
+                    val listData = doc.data?.toMutableMap() ?: mutableMapOf()
+                    listData["ownerId"] = googleUid
+
+                    val newListRef = cloudListsRef.document(doc.id)
+                    val newMembershipRef = cloudMembershipsRef.document(doc.id)
+
+                    batch.set(newListRef, listData)
+                    batch.set(newMembershipRef, mapOf(
+                        "listId" to doc.id,
+                        "ownerId" to googleUid,
+                        "role" to "owner",
+                        "joinedAt" to System.currentTimeMillis()
+                    ))
+
+                    // Eliminar copia local para que pasen a la nube del usuario
+                    batch.delete(doc.reference)
+                    batch.delete(localMembershipsRef.document(doc.id))
+                }
+
+                // 2. Procesar listas en la nube que ya no están en local (eliminadas en modo local)
+                cloudSnapshot.documents.forEach { cloudDoc ->
+                    if (!localDocsMap.containsKey(cloudDoc.id)) {
+                        batch.delete(cloudDoc.reference)
+                        batch.delete(cloudMembershipsRef.document(cloudDoc.id))
+                    }
+                }
+
+                batch.commit().addOnCompleteListener {
+                    onComplete()
+                }
+            }.addOnFailureListener {
+                onComplete()
             }
+        }.addOnFailureListener {
+            onComplete()
         }
     }
 
     /**
-     * Método auxiliar para actualizar la interfaz si fuera necesario tras un cambio de usuario
+     * Copia las listas de la nube de Google a local ("local_user") al cerrar sesión.
+     */
+    private fun copyCloudListsToLocal(googleUid: String, onComplete: () -> Unit) {
+        if (googleUid.isBlank()) {
+            onComplete()
+            return
+        }
+
+        val db = Firebase.firestore
+        db.collection("users").document(googleUid).collection("lists").get()
+            .addOnSuccessListener { snapshot ->
+                if (snapshot.isEmpty) {
+                    onComplete()
+                    return@addOnSuccessListener
+                }
+
+                val batch = db.batch()
+                snapshot.documents.forEach { doc ->
+                    val listData = doc.data?.toMutableMap() ?: mutableMapOf()
+                    listData["ownerId"] = "local_user"
+
+                    val localListRef = db.collection("users").document("local_user").collection("lists").document(doc.id)
+                    val localMembershipRef = db.collection("users").document("local_user").collection("memberships").document(doc.id)
+
+                    batch.set(localListRef, listData)
+                    batch.set(localMembershipRef, mapOf("listId" to doc.id, "ownerId" to "local_user", "role" to "owner", "joinedAt" to System.currentTimeMillis()))
+                }
+
+                batch.commit().addOnCompleteListener {
+                    onComplete()
+                }
+            }
+            .addOnFailureListener {
+                onComplete()
+            }
+    }
+
+    /**
+     * Cierra la sesión de Firebase y limpia las credenciales,
+     * copiando previamente las listas a local ("local_user").
+     */
+    fun signOut() {
+        val currentUser = auth.currentUser
+        val googleUid = currentUser?.uid
+
+        val doSignOut = {
+            auth.signOut()
+            lifecycleScope.launch {
+                try {
+
+                    val clearRequest = ClearCredentialStateRequest()
+
+                    credentialManager.clearCredentialState(clearRequest)
+
+                    updateUI(null)
+
+                } catch (e: ClearCredentialException) {
+
+                    Log.e(
+                        TAG,
+                        "No se pudieron limpiar las credenciales: ${e.localizedMessage}",
+                        e
+                    )
+                }
+            }
+        }
+
+        if (googleUid != null) {
+            copyCloudListsToLocal(googleUid) {
+                doSignOut()
+            }
+        } else {
+            doSignOut()
+        }
+    }
+
+    /**
+     * Crea o actualiza el perfil del usuario en Firestore.
      */
     private fun updateUI(user: FirebaseUser?) {
-        // Método para actualizar la UI cuando cambie el estado del usuario si fuese necesario
+
+        if (user != null) {
+
+            val userData = hashMapOf(
+                "email" to user.email,
+                "displayName" to user.displayName,
+                "photoUrl" to user.photoUrl?.toString()
+            )
+
+            Firebase.firestore
+                .collection("users")
+                .document(user.uid)
+                .set(userData, SetOptions.merge())
+                .addOnFailureListener { error ->
+
+                    Log.w(
+                        TAG,
+                        "Error guardando el usuario en Firestore.",
+                        error
+                    )
+                }
+        }
     }
 }
 
-// =============================================================================
-// SECCIÓN 2: ESTRUCTURA Y NAVEGACIÓN PRINCIPAL (ShopListApp)
-// =============================================================================
-
 /**
- * Componente principal que define la estructura y navegación general de la aplicación.
+ * Componente principal de la aplicación.
  *
- * @param auth Instancia opcional de FirebaseAuth para escuchar cambios de sesión.
- * @param onSignIn Función lambda que se ejecuta para iniciar sesión.
- * @param onSignOut Función lambda que se ejecuta para cerrar sesión.
+ * Gestiona las pestañas principales y la navegación
+ * hacia el contenido de cada lista.
  */
 @Preview(showSystemUi = true)
 @Composable
@@ -228,266 +369,200 @@ fun ShopListApp(
     onSignIn: () -> Unit = {},
     onSignOut: () -> Unit = {}
 ) {
-    // Guarda el destino de navegación seleccionado actualmente (Home, Favorites, Profile)
-    var currentDestination by rememberSaveable { mutableStateOf(AppDestinations.HOME) }
 
-    // Estado reactivo que rastrea y guarda la sesión activa del usuario
-    var currentUser by remember { mutableStateOf(auth?.currentUser) }
-
-    // Escuchador que detecta cuando el usuario inicia o cierra sesión en Firebase
-    LaunchedEffect(auth) {
-        auth?.addAuthStateListener { firebaseAuth ->
-            currentUser = firebaseAuth.currentUser
-        }
+    // Pestaña seleccionada.
+    var currentDestination by rememberSaveable {
+        mutableStateOf(AppDestinations.HOME)
     }
 
-    // Estructura contenedora que muestra la barra o menú de navegación lateral/inferior
-    NavigationSuiteScaffold(
-        navigationSuiteItems = {
-            // Recorre los destinos definidos en la enumeración AppDestinations
-            AppDestinations.entries.forEach {
-                item(
-                    icon = {
-                        Icon(
-                            painterResource(it.icon),
-                            contentDescription = it.label
-                        )
-                    },
-                    label = { Text(it.label) },
-                    selected = it == currentDestination,
-                    onClick = { currentDestination = it }
-                )
+    // ID de la lista abierta.
+    var selectedListId by rememberSaveable {
+        mutableStateOf<String?>(null)
+    }
+
+    // Owner ID de la lista abierta.
+    var selectedListOwnerId by rememberSaveable {
+        mutableStateOf<String?>(null)
+    }
+
+    // Usuario actualmente autenticado.
+    var currentUser by remember {
+        mutableStateOf(auth?.currentUser)
+    }
+
+    /*
+     * Listener de autenticación.
+     * Se elimina cuando el componente deja de existir.
+     */
+    DisposableEffect(auth) {
+
+        if (auth == null) {
+            onDispose { }
+        } else {
+
+            val authListener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+                currentUser = firebaseAuth.currentUser
+            }
+
+            auth.addAuthStateListener(authListener)
+
+            onDispose {
+                auth.removeAuthStateListener(authListener)
             }
         }
-    ) {
-        // Marco de la pantalla que ajusta los márgenes automáticos (insets)
-        Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-            // Muestra la pantalla de listas de compras aplicando el margen superior/inferior
-            ShopListScreen(
-                modifier = Modifier.padding(innerPadding),
-                currentUser = currentUser,
-                onSignIn = onSignIn,
-                onSignOut = onSignOut
-            )
+    }
+
+    // Requirement 4: System Back Button Handling using BackHandler
+    BackHandler(enabled = selectedListId != null || currentDestination != AppDestinations.HOME) {
+        if (selectedListId != null) {
+            selectedListId = null
+            selectedListOwnerId = null
+        } else if (currentDestination != AppDestinations.HOME) {
+            currentDestination = AppDestinations.HOME
         }
     }
-}
 
-// =============================================================================
-// SECCIÓN 3: PANTALLAS Y COMPONENTES VISUALES (UI)
-// =============================================================================
-
-/**
- * Pantalla que muestra el listado de listas creadas, permite crear una nueva lista mediante un diálogo
- * e incluye el botón para iniciar o cerrar sesión.
- */
-@Composable
-fun ShopListScreen(
-    modifier: Modifier = Modifier,
-    currentUser: FirebaseUser? = null,
-    onSignIn: () -> Unit = {},
-    onSignOut: () -> Unit = {}
-) {
-    // Estado que almacena la lista de nombres de las listas creadas por el usuario
-    var lists by remember {
-        mutableStateOf(listOf<String>())
-    }
-
-
-
-    // Estado booleano para controlar si se muestra o se oculta el cuadro de diálogo
-    var showDialog by remember {
-        mutableStateOf(false)
-    }
-
-    // Estado que guarda el texto tipeado por el usuario en el cuadro de diálogo
-    var listName by remember {
-        mutableStateOf("")
-    }
-
-    // Columna principal que organiza todos los elementos verticalmente
-    Column(modifier = modifier.padding(16.dp)) {
-
-        // Tarjeta con el título principal de la pantalla
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Row(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    text = "List of lists",
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        // Tarjeta de subtítulo "Listas creadas:"
-
-
-        Spacer(modifier = Modifier.height(25.dp))
-
-        // Tarjeta contenedora para el botón "Crear nueva lista" y las listas agregadas
-        Card(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp)
+    Scaffold(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF008080)) // Win95 Teal background
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+        containerColor = Color(0xFF008080),
+        bottomBar = {
+            // Requirement 3: Redesigned Bottom Navigation Bar
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .win95Raised(),
+                color = Win95Gray
             ) {
-
-                // Botón para abrir el cuadro de diálogo de creación de lista
-                Button(
-                    onClick = {
-                        listName = "" // Limpia el texto previo
-                        showDialog = true // Muestra el cuadro de diálogo
-                    },
-                    modifier = Modifier.fillMaxWidth()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Crear nueva lista")
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-
-
-
-
-                // Create a new user with a first and last name
-//                val user1 = hashMapOf(
-//                    "first" to "Ada",
-//                    "last" to "Lovelace",
-//                    "born" to 1815
-//                )
-//
-//                // Add a new document with a generated ID
-//                db.collection("users")
-//                    .add(user1)
-//                    .addOnSuccessListener { documentReference ->
-//                        Log.d(TAG, "DocumentSnapshot added with ID: ${documentReference.id}")
-//                    }
-//                    .addOnFailureListener { e ->
-//                        Log.w(TAG, "Error adding document", e)
-//                    }
-
-                var lista: MainActivity.ShoppingList = MainActivity.ShoppingList(0, "hola", emptyList())
-
-                // Muestra dinámicamente cada una de las listas agregadas por el usuario
-                lists.forEach { name ->
-
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        onClick = {
-
+                    AppDestinations.entries.forEach { destination ->
+                        val selected = destination == currentDestination
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .then(
+                                    if (selected) {
+                                        Modifier.win95Sunken().background(Win95LightGray)
+                                    } else {
+                                        Modifier.win95Raised().background(Win95Gray)
+                                    }
+                                )
+                                .clickable {
+                                    currentDestination = destination
+                                    selectedListId = null
+                                    selectedListOwnerId = null
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(horizontal = 4.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(destination.icon),
+                                    contentDescription = destination.label,
+                                    modifier = Modifier.size(18.dp),
+                                    tint = Win95Black
+                                )
+                                Text(
+                                    text = destination.label,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    color = Win95Black
+                                )
+                            }
                         }
-                    ) {
-                        Text(
-                            text = name,
-                            modifier = Modifier.padding(16.dp),
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                        if (destination != AppDestinations.entries.last()) {
+                            Spacer(modifier = Modifier.width(2.dp))
+                        }
                     }
                 }
             }
         }
+    ) { innerPadding ->
 
+        val screenModifier = Modifier.padding(innerPadding)
 
+        when (currentDestination) {
 
-        Spacer(modifier = Modifier.height(16.dp))
+            AppDestinations.HOME -> {
 
-        // Botón para Iniciar o Cerrar sesión dependiendo del estado del usuario
-        Button(
-            onClick = { if (currentUser == null) onSignIn() else onSignOut() },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(if (currentUser == null) "Iniciar sesión" else "Cerrar sesión")
-        }
-    }
+                if (selectedListId == null) {
 
-    // Cuadro de diálogo emergente que se muestra únicamente cuando showDialog es true
-    if (showDialog) {
-        AlertDialog(
-            onDismissRequest = {
-                showDialog = false // Cierra el diálogo al tocar fuera de él
-            },
-            title = {
-                Text("Nueva lista")
-            },
-            text = {
-                // Campo de texto donde el usuario escribe el nombre de la lista
-                OutlinedTextField(
-                    value = listName,
-                    onValueChange = {
-                        listName = it
-                    },
-                    label = {
-                        Text("Nombre de la lista")
-                    },
-                    singleLine = true
+                    ShopListScreen(
+                        modifier = screenModifier,
+                        currentUser = currentUser,
+                        onOpenList = { listId, ownerId ->
+                            selectedListId = listId
+                            selectedListOwnerId = ownerId
+                        }
+                    )
+
+                } else {
+
+                    ListScreen(
+                        listId = selectedListId!!,
+                        ownerId = selectedListOwnerId ?: "",
+                        currentUser = currentUser,
+                        onBack = {
+                            selectedListId = null
+                            selectedListOwnerId = null
+                        }
+                    )
+                }
+            }
+
+            AppDestinations.FAVORITES -> {
+
+                FavoritesScreen(
+                    modifier = screenModifier,
+                    currentUser = currentUser,
+                    onOpenList = { listId, ownerId ->
+                        selectedListId = listId
+                        selectedListOwnerId = ownerId
+                        currentDestination = AppDestinations.HOME
+                    }
                 )
-            },
-            confirmButton = {
-                // Botón para guardar la nueva lista escrita
-                TextButton(
-                    onClick = {
-                        if (listName.isNotBlank()) {
-                            lists = lists + listName.trim() // Añade la nueva lista al listado
-                            showDialog = false // Cierra el diálogo
-                            var lista1: MainActivity.ShoppingList = MainActivity.ShoppingList(id = 1, name = listName, products = emptyList())
-                            val db = Firebase.firestore
-                            db.collection("lists").add(lista1)
-                        }
-                    },
-                    enabled = listName.isNotBlank() // Se habilita únicamente si el texto no está vacío
-                ) {
-                    Text("Crear")
-                }
-            },
-            dismissButton = {
-                // Botón para cancelar la acción y cerrar el diálogo
-                TextButton(
-                    onClick = {
-                        showDialog = false
-                    }
-                ) {
-                    Text("Cancelar")
-                }
             }
-        )
-    }
 
-}
+            AppDestinations.PROFILE -> {
 
-
-/**
- * Previsualización
- */
-@Preview(showBackground = true)
-@Composable
-fun ShopListScreenPreview() {
-    ShopListTheme {
-        ShopListScreen()
+                ProfileScreen(
+                    modifier = screenModifier,
+                    currentUser = currentUser,
+                    onSignIn = onSignIn,
+                    onSignOut = onSignOut
+                )
+            }
+        }
     }
 }
 
-// =============================================================================
-// SECCIÓN 4: MODELOS DE NAVEGACIÓN Y DESTINOS
-// =============================================================================
-
 /**
- * Enum que define los tres destinos o pestañas principales de la barra de navegación:
- * Home (Inicio), Favorites (Favoritos) y Profile (Perfil).
- *
- * @param label Texto visible en la barra de navegación.
- * @param icon Recurso de imagen/icono asociado a la pestaña.
+ * Destinos de navegación de la aplicación.
  */
 enum class AppDestinations(
     val label: String,
-    val icon: Int,
+    val icon: Int
 ) {
+
     HOME("Home", R.drawable.ic_home),
+
+    SEARCH("Search", R.drawable.ic_search),
+
     FAVORITES("Favorites", R.drawable.ic_favorite),
-    PROFILE("Profile", R.drawable.ic_account_box),
+
+    PROFILE("Profile", R.drawable.ic_account_box)
 }
