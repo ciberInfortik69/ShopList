@@ -1,6 +1,7 @@
 package cib.erpipa.shoplist.screen
 
 import android.util.Log
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,12 +9,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,13 +23,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cib.erpipa.shoplist.ui.components.Win95Button
+import cib.erpipa.shoplist.ui.components.Win95Card
+import cib.erpipa.shoplist.ui.components.Win95TextField
+import cib.erpipa.shoplist.ui.components.Win95Window
+import cib.erpipa.shoplist.ui.components.Win95Black
+import cib.erpipa.shoplist.ui.components.Win95DarkGray
+import cib.erpipa.shoplist.ui.components.Win95Navy
 import cib.erpipa.shoplist.ui.theme.ShopListTheme
-import cib.erpipa.shoplist.ui.theme.Win97Card
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.ListenerRegistration
@@ -39,16 +44,17 @@ import com.google.firebase.firestore.firestore
 
 private const val TAG = "SearchScreen"
 
-private data class JoinRequestEntry(
-    val requestId: String,
-    val listId: String,
-    val listName: String,
-    val ownerId: String,
-    val userId: String,
-    val userName: String,
-    val userEmail: String
-)
+private fun String.toTitleCase(): String {
+    return this.split(" ").joinToString(" ") { word ->
+        if (word.isNotBlank()) {
+            word.lowercase().replaceFirstChar { it.uppercaseChar() }
+        } else ""
+    }
+}
 
+/**
+ * Pantalla dedicada a buscar listas compartidas por código en estilo Win95.
+ */
 @Composable
 fun SearchScreen(
     modifier: Modifier = Modifier,
@@ -74,7 +80,7 @@ fun SearchScreen(
     var showRequestsDialog by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    // Cargar listas propias del usuario para saber cuáles son suyas
+    // Cargar listas propias del usuario para identificar si la lista ya le pertenece
     DisposableEffect(currentUser, isPreview) {
         if (isPreview || currentUser == null) {
             userLists.clear()
@@ -96,6 +102,7 @@ fun SearchScreen(
                                     name = doc.getString("name") ?: "Lista sin nombre",
                                     code = doc.getString("code") ?: "",
                                     isPublic = doc.getBoolean("isPublic") ?: false,
+                                    isFavorite = doc.getBoolean("isFavorite") ?: false,
                                     ownerId = uid
                                 )
                             )
@@ -109,7 +116,7 @@ fun SearchScreen(
         }
     }
 
-    // Escuchar solicitudes de acceso entrantes
+    // Escuchar solicitudes de acceso pendientes
     DisposableEffect(currentUser, userLists.size, isPreview) {
         if (isPreview || currentUser == null) {
             pendingRequests.clear()
@@ -157,68 +164,66 @@ fun SearchScreen(
     Column(
         modifier = modifier.padding(16.dp)
     ) {
-        Win97Card(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier.padding(8.dp)
-            ) {
+        Win95Window(title = "Buscar listas.exe") {
+            Column(modifier = Modifier.padding(12.dp)) {
                 Text(
-                    text = "Search lists",
-                    fontSize = 30.sp,
+                    text = "Buscar listas",
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp
+                    color = Win95Black
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Encuentra listas compartidas mediante su código",
+                    fontSize = 13.sp,
+                    color = Win95DarkGray
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         if (currentUser == null) {
-            Win97Card(
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(8.dp)) {
+            Win95Card {
+                Column(modifier = Modifier.padding(12.dp)) {
                     Text(
                         text = "Inicia sesión con tu cuenta de Google para buscar y unirte a listas compartidas.",
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        fontSize = 13.sp,
+                        color = Win95DarkGray
                     )
                 }
             }
         } else {
-            Win97Card(
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(8.dp)) {
+            Win95Card {
+                Column(modifier = Modifier.padding(12.dp)) {
                     Text(
-                        text = "Buscar lista por código",
+                        text = "Introduce el código de la lista",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp
+                        fontSize = 14.sp,
+                        color = Win95Black
                     )
                     Spacer(modifier = Modifier.height(8.dp))
 
                     if (!canUsePublicFeatures) {
                         Text(
                             text = "Las cuentas anónimas no pueden buscar listas públicas. Inicia sesión con Google.",
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            fontSize = 12.sp,
+                            color = Win95DarkGray
                         )
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(
+                            Win95TextField(
                                 value = searchQuery,
                                 onValueChange = {
                                     searchQuery = it
                                     searchError = null
                                 },
-                                placeholder = { Text("ej: miscompras#4569") },
-                                singleLine = true,
+                                label = "",
                                 modifier = Modifier.weight(1f),
                                 enabled = !isSearching
                             )
-                            Spacer(modifier = Modifier.padding(4.dp))
-                            Button(
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Win95Button(
                                 onClick = {
                                     val codeToSearch = searchQuery.trim()
                                     if (codeToSearch.isNotBlank() && !isPreview) {
@@ -242,6 +247,7 @@ fun SearchScreen(
                                                         name = doc.getString("name") ?: "Lista",
                                                         code = doc.getString("code") ?: "",
                                                         isPublic = doc.getBoolean("isPublic") ?: false,
+                                                        isFavorite = doc.getBoolean("isFavorite") ?: false,
                                                         ownerId = ownerId
                                                     )
                                                 } else {
@@ -256,33 +262,41 @@ fun SearchScreen(
                                 },
                                 enabled = searchQuery.isNotBlank() && !isSearching
                             ) {
-                                Text(if (isSearching) "..." else "Buscar")
+                                Text(if (isSearching) "..." else "Buscar", color = Win95Black, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
 
                     searchError?.let { err ->
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text(text = err, color = MaterialTheme.colorScheme.error, fontSize = 14.sp)
+                        Text(text = err, color = Color(0xFF800000), fontSize = 13.sp)
                     }
 
                     searchResult?.let { result ->
                         Spacer(modifier = Modifier.height(12.dp))
                         val isMyList = userLists.any { it.id == result.id }
-                        Win97Card(
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
+                        Win95Card {
                             Column(
-                                modifier = Modifier.padding(8.dp)
+                                modifier = Modifier.padding(12.dp)
                             ) {
-                                Text(text = result.name, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                Text(
+                                    text = result.name.toTitleCase(),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp,
+                                    color = Win95Black
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
                                 if (result.code.isNotBlank()) {
-                                    Text(text = "Código: ${result.code}", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        text = "Código: ${result.code}",
+                                        fontSize = 13.sp,
+                                        color = Win95DarkGray
+                                    )
                                 }
                                 Text(
-                                    text = if (result.isPublic) "Pública (Solo lectura para no miembros)" else "Privada (Requiere autorización)",
+                                    text = if (result.isPublic) "Estado: Pública (Solo lectura para no miembros)" else "Estado: Privada (Requiere autorización)",
                                     fontSize = 12.sp,
-                                    color = if (result.isPublic) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary
+                                    color = if (result.isPublic) Win95Navy else Win95DarkGray
                                 )
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Row(
@@ -291,17 +305,18 @@ fun SearchScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     if (isMyList) {
-                                        TextButton(onClick = { onOpenList(result.id, result.ownerId) }) {
-                                            Text("Abrir")
+                                        Win95Button(onClick = { onOpenList(result.id, result.ownerId) }) {
+                                            Text("Abrir lista", color = Win95Black, fontWeight = FontWeight.Bold)
                                         }
                                     } else {
                                         if (result.isPublic) {
-                                            TextButton(onClick = { onOpenList(result.id, result.ownerId) }) {
-                                                Text("Ver")
+                                            Win95Button(onClick = { onOpenList(result.id, result.ownerId) }) {
+                                                Text("Ver lista", color = Win95Black, fontWeight = FontWeight.Bold)
                                             }
-                                        }
-                                        Button(onClick = { showJoinRequestDialog = result }) {
-                                            Text("Solicitar colaborar")
+                                        } else {
+                                            Win95Button(onClick = { showJoinRequestDialog = result }) {
+                                                Text("Solicitar acceso", color = Win95Black, fontWeight = FontWeight.Bold)
+                                            }
                                         }
                                     }
                                 }
@@ -312,15 +327,12 @@ fun SearchScreen(
             }
 
             if (pendingRequests.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(16.dp))
-                Button(
+                Spacer(modifier = Modifier.height(12.dp))
+                Win95Button(
                     onClick = { showRequestsDialog = true },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.tertiary
-                    )
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Solicitudes de acceso pendientes (${pendingRequests.size})")
+                    Text("Solicitudes de acceso pendientes (${pendingRequests.size})", fontWeight = FontWeight.Bold, color = Win95Black)
                 }
             }
         }
@@ -392,7 +404,7 @@ fun SearchScreen(
                         Text("No hay solicitudes pendientes.")
                     } else {
                         pendingRequests.forEach { req ->
-                            Win97Card(
+                            Win95Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 4.dp)

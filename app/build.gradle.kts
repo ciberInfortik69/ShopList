@@ -20,11 +20,25 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("release") {
+            val keystoreFile = file("release.keystore")
+            if (keystoreFile.exists()) {
+                storeFile = keystoreFile
+                storePassword = project.findProperty("RELEASE_STORE_PASSWORD")?.toString() ?: ""
+                keyAlias = project.findProperty("RELEASE_KEY_ALIAS")?.toString() ?: ""
+                keyPassword = project.findProperty("RELEASE_KEY_PASSWORD")?.toString() ?: ""
+            }
+        }
+    }
+
     buildTypes {
         release {
             optimization {
                 enable = false
             }
+            val releaseKeystore = file("release.keystore")
+            signingConfig = if (releaseKeystore.exists()) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
     compileOptions {

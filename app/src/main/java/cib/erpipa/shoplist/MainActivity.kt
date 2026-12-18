@@ -518,6 +518,19 @@ fun ShopListApp(
                 }
             }
 
+            AppDestinations.SEARCH -> {
+
+                SearchScreen(
+                    modifier = screenModifier,
+                    currentUser = currentUser,
+                    onOpenList = { listId, ownerId ->
+                        selectedListId = listId
+                        selectedListOwnerId = ownerId
+                        currentDestination = AppDestinations.HOME
+                    }
+                )
+            }
+
             AppDestinations.FAVORITES -> {
 
                 FavoritesScreen(

@@ -28,7 +28,6 @@ fun ShopListTheme(
     MaterialTheme(
         colorScheme = Win95ColorScheme,
         typography = Typography,
-        shapes = Win97Shapes,
         content = content
     )
 }
