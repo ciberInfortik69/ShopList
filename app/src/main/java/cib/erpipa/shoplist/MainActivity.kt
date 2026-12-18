@@ -1,20 +1,18 @@
-
 package cib.erpipa.shoplist
 
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -22,9 +20,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.Credential
 import androidx.credentials.CredentialManager
@@ -37,6 +43,7 @@ import cib.erpipa.shoplist.screen.ListScreen
 import cib.erpipa.shoplist.screen.ProfileScreen
 import cib.erpipa.shoplist.screen.SearchScreen
 import cib.erpipa.shoplist.screen.ShopListScreen
+import cib.erpipa.shoplist.ui.components.*
 import cib.erpipa.shoplist.ui.theme.ShopListTheme
 import cib.erpipa.shoplist.ui.theme.Win97Window
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
@@ -77,10 +84,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        val windowInsetsController = WindowCompat.getInsetsController(window, window.decorView)
-        windowInsetsController.hide(WindowInsetsCompat.Type.systemBars())
-        windowInsetsController.systemBarsBehavior =
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        WindowInsetsControllerCompat(window, window.decorView).let { controller ->
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
 
         setContent {
             ShopListTheme {
@@ -404,102 +412,139 @@ fun ShopListApp(
         }
     }
 
-    Win97Window(
-        title = "Lista.exe",
-        modifier = Modifier.fillMaxSize()
-    ) {
-        NavigationSuiteScaffold(
-            navigationSuiteItems = {
+    // Requirement 4: System Back Button Handling using BackHandler
+    BackHandler(enabled = selectedListId != null || currentDestination != AppDestinations.HOME) {
+        if (selectedListId != null) {
+            selectedListId = null
+            selectedListOwnerId = null
+        } else if (currentDestination != AppDestinations.HOME) {
+            currentDestination = AppDestinations.HOME
+        }
+    }
 
-                AppDestinations.entries.forEach { destination ->
+    Scaffold(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF008080)) // Win95 Teal background
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+        containerColor = Color(0xFF008080),
+        bottomBar = {
+            // Requirement 3: Redesigned Bottom Navigation Bar
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .win95Raised(),
+                color = Win95Gray
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AppDestinations.entries.forEach { destination ->
+                        val selected = destination == currentDestination
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .then(
+                                    if (selected) {
+                                        Modifier.win95Sunken().background(Win95LightGray)
+                                    } else {
+                                        Modifier.win95Raised().background(Win95Gray)
+                                    }
+                                )
+                                .clickable {
+                                    currentDestination = destination
+                                    selectedListId = null
+                                    selectedListOwnerId = null
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(horizontal = 4.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(destination.icon),
+                                    contentDescription = destination.label,
+                                    modifier = Modifier.size(18.dp),
+                                    tint = Win95Black
+                                )
+                                Text(
+                                    text = destination.label,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    color = Win95Black
+                                )
+                            }
+                        }
+                        if (destination != AppDestinations.entries.last()) {
+                            Spacer(modifier = Modifier.width(2.dp))
+                        }
+                    }
+                }
+            }
+        }
+    ) { innerPadding ->
 
-                    item(
-                        icon = {
-                            Icon(
-                                painter = painterResource(destination.icon),
-                                contentDescription = destination.label
-                            )
-                        },
-                        label = {
-                            Text(destination.label)
-                        },
-                        selected = destination == currentDestination,
-                        onClick = {
-                            currentDestination = destination
+        val screenModifier = Modifier.padding(innerPadding)
 
-                            // Al cambiar de pestaña volvemos a la navegación principal.
+        when (currentDestination) {
+
+            AppDestinations.HOME -> {
+
+                if (selectedListId == null) {
+
+                    ShopListScreen(
+                        modifier = screenModifier,
+                        currentUser = currentUser,
+                        onOpenList = { listId, ownerId ->
+                            selectedListId = listId
+                            selectedListOwnerId = ownerId
+                        }
+                    )
+
+                } else {
+
+                    ListScreen(
+                        listId = selectedListId!!,
+                        ownerId = selectedListOwnerId ?: "",
+                        currentUser = currentUser,
+                        onBack = {
                             selectedListId = null
+                            selectedListOwnerId = null
                         }
                     )
                 }
             }
-        ) {
 
-            Scaffold(
-                modifier = Modifier.fillMaxSize()
-            ) { innerPadding ->
+            AppDestinations.FAVORITES -> {
 
-                val screenModifier = Modifier.padding(innerPadding)
-
-                when (currentDestination) {
-
-                    AppDestinations.HOME -> {
-
-                        if (selectedListId == null) {
-
-                            ShopListScreen(
-                                modifier = screenModifier,
-                                currentUser = currentUser,
-                                onOpenList = { listId, ownerId ->
-                                    selectedListId = listId
-                                    selectedListOwnerId = ownerId
-                                }
-                            )
-
-                        } else {
-
-                            ListScreen(
-                                listId = selectedListId!!,
-                                ownerId = selectedListOwnerId ?: "",
-                                currentUser = currentUser,
-                                onBack = {
-                                    selectedListId = null
-                                    selectedListOwnerId = null
-                                }
-                            )
-                        }
+                FavoritesScreen(
+                    modifier = screenModifier,
+                    currentUser = currentUser,
+                    onOpenList = { listId, ownerId ->
+                        selectedListId = listId
+                        selectedListOwnerId = ownerId
+                        currentDestination = AppDestinations.HOME
                     }
+                )
+            }
 
-                    AppDestinations.SEARCH -> {
+            AppDestinations.PROFILE -> {
 
-                        SearchScreen(
-                            modifier = screenModifier,
-                            currentUser = currentUser,
-                            onOpenList = { listId, ownerId ->
-                                selectedListId = listId
-                                selectedListOwnerId = ownerId
-                                currentDestination = AppDestinations.HOME
-                            }
-                        )
-                    }
-
-                    AppDestinations.FAVORITES -> {
-
-                        FavoritesScreen(
-                            modifier = screenModifier
-                        )
-                    }
-
-                    AppDestinations.PROFILE -> {
-
-                        ProfileScreen(
-                            modifier = screenModifier,
-                            currentUser = currentUser,
-                            onSignIn = onSignIn,
-                            onSignOut = onSignOut
-                        )
-                    }
-                }
+                ProfileScreen(
+                    modifier = screenModifier,
+                    currentUser = currentUser,
+                    onSignIn = onSignIn,
+                    onSignOut = onSignOut
+                )
             }
         }
     }
