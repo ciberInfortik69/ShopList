@@ -27,7 +27,7 @@ import com.google.firebase.firestore.firestore
 
 private const val TAG = "ShopListScreen"
 
-private data class ListEntry(
+data class ListEntry(
     val id: String,
     val name: String,
     val code: String = "",
@@ -36,7 +36,7 @@ private data class ListEntry(
     val ownerId: String = ""
 )
 
-private data class JoinRequestEntry(
+data class JoinRequestEntry(
     val requestId: String,
     val listId: String,
     val listName: String,
@@ -65,11 +65,6 @@ fun ShopListScreen(
     var listToRename by remember { mutableStateOf<ListEntry?>(null) }
     var renameText by remember { mutableStateOf("") }
     var listToDelete by remember { mutableStateOf<ListEntry?>(null) }
-
-    var searchQuery by remember { mutableStateOf("") }
-    var isSearching by remember { mutableStateOf(false) }
-    var searchResult by remember { mutableStateOf<ListEntry?>(null) }
-    var searchError by remember { mutableStateOf<String?>(null) }
 
     var showJoinRequestDialog by remember { mutableStateOf<ListEntry?>(null) }
     var isRequestingAccess by remember { mutableStateOf(false) }
@@ -253,133 +248,13 @@ fun ShopListScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        if (currentUser != null) {
-            Win95Card {
-                Column(modifier = Modifier.padding(8.dp)) {
-                    Text(
-                        text = "Buscar lista por código",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        color = Win95Black
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    if (!canUsePublicFeatures) {
-                        Text(
-                            text = "Inicia sesión con tu cuenta de Google para buscar y unirte a listas compartidas.",
-                            fontSize = 12.sp,
-                            color = Win95DarkGray
-                        )
-                    } else {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Win95TextField(
-                                value = searchQuery,
-                                onValueChange = {
-                                    searchQuery = it
-                                    searchError = null
-                                },
-                                label = "",
-                                modifier = Modifier.weight(1f),
-                                enabled = !isSearching
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Win95Button(
-                                onClick = {
-                                    val codeToSearch = searchQuery.trim()
-                                    if (codeToSearch.isNotBlank() && !isPreview) {
-                                        isSearching = true
-                                        searchError = null
-                                        searchResult = null
-
-                                        Firebase.firestore.collectionGroup("lists")
-                                            .whereEqualTo("code", codeToSearch)
-                                            .get()
-                                            .addOnSuccessListener { snapshot ->
-                                                isSearching = false
-                                                val doc = snapshot.documents.firstOrNull()
-                                                if (doc != null && doc.exists()) {
-                                                    val ownerId = doc.getString("ownerId")
-                                                        ?: doc.reference.parent.parent?.id
-                                                        ?: ""
-
-                                                    searchResult = ListEntry(
-                                                        id = doc.id,
-                                                        name = doc.getString("name") ?: "Lista",
-                                                        code = doc.getString("code") ?: "",
-                                                        isPublic = doc.getBoolean("isPublic") ?: false,
-                                                        isFavorite = doc.getBoolean("isFavorite") ?: false,
-                                                        ownerId = ownerId
-                                                    )
-                                                } else {
-                                                    searchError = "No se encontró ninguna lista con el código '$codeToSearch'."
-                                                }
-                                            }
-                                            .addOnFailureListener { error ->
-                                                isSearching = false
-                                                searchError = "Error al buscar: ${error.localizedMessage}"
-                                            }
-                                    }
-                                },
-                                enabled = searchQuery.isNotBlank() && !isSearching
-                            ) {
-                                Text(if (isSearching) "..." else "Buscar", color = Win95Black, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-
-                    searchError?.let { err ->
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(text = err, color = Color(0xFF800000), fontSize = 13.sp)
-                    }
-
-                    searchResult?.let { result ->
-                        Spacer(modifier = Modifier.height(8.dp))
-                        val isMyList = lists.any { it.id == result.id }
-                        Win95Card {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        if (isMyList || result.isPublic) {
-                                            onOpenList(result.id, result.ownerId)
-                                        } else {
-                                            showJoinRequestDialog = result
-                                        }
-                                    }
-                                    .padding(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(text = result.name.toTitleCase(), fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Win95Black)
-                                    if (result.code.isNotBlank()) {
-                                        Text(text = "Código: ${result.code}", fontSize = 12.sp, color = Win95DarkGray)
-                                    }
-                                    Text(
-                                        text = if (result.isPublic) "Pública" else "Privada",
-                                        fontSize = 11.sp,
-                                        color = if (result.isPublic) Win95Navy else Win95DarkGray
-                                    )
-                                }
-                                Text(
-                                    text = if (isMyList) "Abrir" else if (result.isPublic) "Ver" else "Solicitar",
-                                    color = Win95Navy,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (pendingRequests.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Win95Button(
-                    onClick = { showRequestsDialog = true },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Solicitudes de acceso pendientes (${pendingRequests.size})", fontWeight = FontWeight.Bold, color = Win95Black)
-                }
+        if (currentUser != null && pendingRequests.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Win95Button(
+                onClick = { showRequestsDialog = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Solicitudes de acceso pendientes (${pendingRequests.size})", fontWeight = FontWeight.Bold, color = Win95Black)
             }
         }
 
@@ -748,9 +623,9 @@ fun ShopListScreen(
                                 .document(targetList.id)
                             batch.delete(membershipRef)
 
-                            if (targetList.ownerId == user.uid) {
+                            if (targetList.ownerId == uid) {
                                 val listRef = db.collection("users")
-                                    .document(user.uid)
+                                    .document(uid)
                                     .collection("lists")
                                     .document(targetList.id)
                                 batch.delete(listRef)
