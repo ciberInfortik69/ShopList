@@ -356,12 +356,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/**
- * Componente principal de la aplicación.
- *
- * Gestiona las pestañas principales y la navegación
- * hacia el contenido de cada lista.
- */
 @Preview(showSystemUi = true)
 @Composable
 fun ShopListApp(
